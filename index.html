@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>FrameWitness • Local monitor</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1017;color:#f0f3fa;font:15px system-ui,sans-serif;margin:auto;max-width:1250px;padding:0 32px 25px;font-variant-numeric:tabular-nums}
+header,.row,nav,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:23px 0;border-bottom:1px solid #293342}
+strong{font-size:21px;letter-spacing:-.8px}
+.logo{background:#7cf2ce;color:#101620;border-radius:9px;padding:5px}
+.push{margin-left:auto}
+small,.muted,footer{color:#a1afc3;font-size:13px}
+.tag,label,h3{font-size:12px;text-transform:uppercase;font-weight:650;letter-spacing:1.3px}
+.tag{color:#7cf2ce;background:#12332f;padding:6px 11px;border-radius:20px}
+h1{font-size:29px;letter-spacing:-1px;margin:0}h2{font-size:18px;margin:0}h3{color:#afbdd1;margin:0}
+nav{margin:26px 0 18px}
+button,select,.btn{font:600 14px system-ui;background:#202939;color:inherit;border:1px solid #354053;border-radius:8px;cursor:pointer;padding:10px 15px;text-decoration:none}
+button:hover:enabled,.btn:hover{border-color:#e3e9ef}button:disabled{opacity:.47;cursor:default}
+.main{background:#7cf2ce;color:#091e1c;border-color:#7cf2ce}
+#mark:enabled{background:#ffc276;color:#291c06}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article,.controls{border:1px solid #293546;border-radius:14px;background:#141b26;padding:20px;min-width:0}
+.controls{margin-bottom:16px;padding:14px 18px}
+#status{font-size:14px;color:#bed0e4}
+.a{color:#7cf2ce}.b{color:#b8a2ff}.gold{color:#ffc276}
+.big{font-size:32px;font-weight:600;letter-spacing:-1px}
+.metrics{margin:15px 0;display:flex;gap:12%;line-height:1.4}
+svg.chart{display:block;width:100%;height:auto}
+#insight{margin:16px 0;line-height:1.6;background:#172331;border-left:3px solid #8cbafc;padding:15px 18px;border-radius:6px}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:14px;margin-top:11px}
+th,td{padding:6px 0;border-top:1px solid #253040}th{font-weight:500;color:#a1afc3}td:last-child,th:last-child{text-align:right}
+td:first-child{max-width:190px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+footer{margin-top:16px} [hidden]{display:none!important}
+@media(max-width:800px){.grid{grid-template-columns:1fr}body{padding:0 12px 20px}article{padding:14px}.push{margin-left:0}header{padding:12px 0}.metrics{gap:6%}.big{font-size:25px}}
+
+.marker,.quality{padding:9px 12px;border-radius:8px;background:#1b2635;margin-top:10px;line-height:1.6;font-size:14px}
+.flagged{background:#33291e;border-left:3px solid #ffc276;color:#ffce94}
+#changes{margin-bottom:16px}
+#changes td,#changes th{text-align:right}
+#changes td:first-child,#changes th:first-child{text-align:left}
+#changes td:nth-child(2){color:#7cf2ce}
+#changes td:nth-child(3){color:#b8a2ff}
+#changes td:last-child{font-weight:650}
+#changes td{width:22%}
+#changes td:first-child{width:34%}
+#changes small{font-size:12px}
+#changes td small{padding-left:6px}
+#changes td:first-child span{display:inline-block;height:6px;border-radius:5px;margin-right:10px;background:currentColor}
+@media(max-width:700px){#changes td small{display:block;padding:0}#changes td:first-child{max-width:92px}#changes td:first-child span{display:none}}
+</style>
+<header><svg class=logo width=34 height=34 viewBox="0 0 24 24"><path d="M1 13h5l3-9 5 16 3-10 2 3h4" fill=none stroke=currentColor stroke-width=2.5 stroke-linejoin=round /></svg><strong>FrameWitness</strong><span class="tag push" id=live>CONNECTING</span><small id=os></small><small>GPU unsupported</small></header>
+<nav><h1>Session comparison</h1><small class=push>Export includes only timing, CPU, RAM and markers</small><a class=btn id=export href="?op=export" download hidden>Export JSON ↓</a></nav>
+<div class=controls><label for=duration>Duration</label><select id=duration><option value=60>60 sec</option><option value=30>30 sec</option><option value=10>10 sec</option></select><button id=A class=main disabled>Record A</button><button id=B disabled>Record B</button><button id=mark disabled>⚑ Mark stutter</button><button id=cancel hidden>Cancel</button><span id=status role=status class=push>Waiting for collector…</span></div>
+<div class=grid><article id=left></article><article id=right></article></div>
+<div id=insight>Record A as your baseline, then repeat the activity in B. Mark a stutter when you feel it.</div>
+<article hidden id=changes>
+<div class=row><h2>Process CPU changes</h2><small class=push>Grouped by name · kept on this device · excluded from export</small></div>
+<table><thead><tr><th>Process</th><th>Run A</th><th>Run B</th><th>Change</th></tr></thead><tbody id=rows></tbody></table>
+<small>Mean share of total CPU during observed samples (n). A dash means no matched readings. Changes use percentage points (pp).</small>
+</article>
+<div class=grid>
+<article><div class=row><h2>Live system</h2><small class=push>Last 60 samples · 1 Hz</small></div><div class=metrics><div><h3 class=a>CPU</h3><div class=big id=cpu>—</div></div><div><h3 class=b>RAM</h3><div class=big id=ram>—</div></div></div><div id=history></div></article>
+<article><div class=row><h2>Top processes</h2><small class=push>Live · share of system CPU</small></div><table><thead><tr><th>Name</th><th>PID</th><th>CPU</th></tr></thead><tbody id=toplist></tbody></table></article>
+</div>
+<footer>Amber shading marks intervals over 1.5 s. Local memory only · Closing the collector clears both sessions. Unavailable readings appear as — and are excluded from averages. Protected processes may be absent.</footer>
+<script>
+const el=id=>document.getElementById(id), pct=n=>n==null?'—':n.toFixed(1)+'%', time=n=>n.toFixed(2)+' s'
+function stats(r){
+ const values=k=>r.Samples.map(p=>p[k]).filter(Number.isFinite)
+ const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null
+ const c=values('CPU'),m=values('RAM')
+ return [mean(c),c.length?Math.max(...c):null,mean(m)]
+}
+function chart(samples,n,markers,color,live=false){
+ const x=t=>38+475*t/n,y=v=>108-v
+ let s='<svg class="chart" viewBox="0 0 530 136" aria-label="'+(live?'Live CPU and RAM':'CPU by elapsed second')+'">'
+ for(const v of [0,50,100])s+='<path stroke="#303c4d" stroke-dasharray="4 4" d="M38 '+y(v)+'H513"/><text x="0" y="'+(y(v)+4)+'" fill="#9cacc0" font-size="12">'+v+'%</text>'
+ for(const k of live?['RAM','CPU']:['CPU']){
+ let last=null
+ samples.forEach((p,i)=>{
+ const xx=x(live?n-samples.length+i+1:Math.min(n,p.Seconds)),v=p[k],c=k=='CPU'?color:'#b8a2ff'
+ if(!live && p.Seconds-(samples[i-1]?.Seconds||0)>1.5){
+ const start=x(samples[i-1]?.Seconds||0)
+ s+='<rect x="'+start+'" y="8" width="'+Math.max(0,xx-start)+'" height="100" fill="#ffc276" opacity=".16"/>'
+ last=null
+ }
+ if(v==null){last=null;return}
+ if(last)s+='<path fill="'+c+'" fill-opacity=".10" d="M'+last.x+' 108V'+last.y+'L'+xx+' '+y(v)+'V108Z"/><path stroke="'+c+'" stroke-width="2.5" d="M'+last.x+' '+last.y+'L'+xx+' '+y(v)+'"/>'
+ s+='<circle cx="'+xx+'" cy="'+y(v)+'" r="2" fill="'+c+'"><title>'+k+' '+pct(v)+'</title></circle>'
+ last={x:xx,y:y(v)}
+ })
+ }
+ for(const t of markers)s+='<path stroke="#ffc276" stroke-width="3" d="M'+x(Math.min(n,t))+' 8v100"/><circle fill="#ffc276" cx="'+x(Math.min(n,t))+'" cy="8" r="4"/>'
+ return s+'<text x="38" y="129" fill="#9cacc0" font-size="12">'+(live?'Older':'0 s')+'</text><text x="513" text-anchor="end" y="129" fill="#9cacc0" font-size="12">'+(live?'Now':n+' s')+'</text></svg>'
+}
+function panel(id,r,active){
+ let a=id=='A',c=a?'a':'b',v=r?stats(r):[]
+ let html='<div class=row><h2 class='+c+'>Run '+id+'</h2><small class=push>'+(r?(active?'Recording':'Recorded')+' · '+r.Duration+' s · '+r.Samples.length+'/'+r.Duration+' samples':'Empty')+'</small></div>'
+ html+='<div class=metrics>'+['Avg CPU','Peak CPU','Avg RAM'].map((l,i)=>'<div><h3>'+l+'</h3><div class=big>'+pct(v[i])+'</div></div>').join('')+'</div>'
+ html+=chart(r?.Samples||[],r?.Duration||Number(el('duration').value),r?.Markers||[],a?'#7cf2ce':'#b8a2ff')
+ const samples=r?.Samples||[],times=samples.map((p,i)=>p.Seconds-(samples[i-1]?.Seconds||0))
+ const longest=Math.max(0,...times),missing=samples.filter(p=>p.CPU==null||p.RAM==null).length
+ const warning=longest>1.5||missing||(r&&!active&&samples.length<r.Duration)
+ if(samples.length)html+='<div class=row><small class='+c+'>━ CPU</small><small class="push '+(warning?'gold':'')+'">'+(warning?'⚠ Check coverage · ':'')+'Longest interval '+time(longest)+(missing?' · '+missing+' incomplete':'')+'</small></div>'
+ if(!r?.Markers.length)html+='<div class="marker muted">No stutter marked</div>'
+ else for(const t of r.Markers){
+ const i=samples.findIndex(p=>p.Seconds>=t)
+ const info=i<0?'Awaiting sample':times[i]>1.5?'Sampling gap · '+time(times[i]):'CPU '+pct(samples[i].CPU)+' · interval ending '+time(samples[i].Seconds)
+ html+='<div class="marker flagged"><b>⚑ Stutter at '+time(t)+'</b> &nbsp; '+info+'</div>'
+ }
+ el(a?'left':'right').innerHTML=html
+}
+function diff(label,a,b){
+ if(a==null||b==null)return label+' could not be compared.'
+ const d=b-a
+ return label+(Math.abs(d)<.05?' changed by less than 0.1 percentage points.':' was '+Math.abs(d).toFixed(1)+' percentage points '+(d>0?'higher':'lower')+' in B.')
+}
+function processRows(s){
+ const box=el('changes'),rows=el('rows')
+ box.hidden=!!s.Active||!s.Runs.A||!s.Runs.B
+ if(box.hidden)return
+ const list=s.Changes||[],key=JSON.stringify(list)
+ if(rows.dataset.key===key)return
+ rows.dataset.key=key
+ rows.replaceChildren()
+ if(!list.length)rows.insertRow().insertCell().textContent='No paired process readings'
+ for(const p of list){
+ const row=rows.insertRow(),cell=row.insertCell(),a=p.A,b=p.B
+ const d=b.Sum/b.N-a.Sum/a.N
+ const bar=document.createElement('span')
+ bar.style.width=Math.max(2,Math.min(54,Math.abs((b.Sum/b.N||0)-(a.Sum/a.N||0))*3))+'px'
+ bar.className=!a.N||d>0?'b':'a'
+ cell.append(bar,document.createTextNode(p.Name));cell.title=p.Name
+ for(const v of [a,b]){
+ const td=row.insertCell()
+ td.textContent=v.N?pct(v.Sum/v.N):'—'
+ if(v.N){const n=document.createElement('small');n.textContent='n='+v.N;td.append(n)}
+ }
+ row.insertCell().textContent=!a.N?'B only':!b.N?'A only':Math.abs(d)<.05?'≈ 0 pp':(d>0?'+':'−')+Math.abs(d).toFixed(1)+' pp'
+ }
+}
+let previous=''
+function paint(s){
+ processRows(s)
+ const {A,B}=s.Runs,active=s.Active
+ el('live').textContent='● LIVE · REAL DATA'
+ el('os').textContent=s.OS=='linux'?'Linux':'Windows'
+ el('cpu').textContent=pct(s.Live.CPU);el('ram').textContent=pct(s.Live.RAM)
+ const frame=JSON.stringify([s.History,s.Live.Top,A,B,active,el('duration').value])
+ if(previous!==frame){
+ previous=frame
+ el('history').innerHTML=chart(s.History||[],60,[],'#7cf2ce',true)
+ el('toplist').replaceChildren()
+ for(const p of s.Live.Top||[]){
+ let row=el('toplist').insertRow()
+ for(const cell of [p.Name,p.PID,pct(p.CPU)])row.insertCell().textContent=cell
+ }
+ if(!s.Live.Top?.length)el('toplist').insertRow().insertCell().textContent='No paired readings yet'
+ panel('A',A,active=='A');panel('B',B,active=='B')
+ }
+ for(const id of ['duration','A','B'])el(id).disabled=!!active
+ for(const id of ['A','B'])el(id).textContent=(s.Runs[id]?'Re-record ':'Record ')+id
+ el('mark').disabled=!active;el('cancel').disabled=false;el('cancel').hidden=!active;el('export').hidden=!!active||!(A||B)
+ el('status').textContent=active?'Recording '+active+' · '+Math.ceil(Math.max(0,s.Runs[active].Duration-s.Elapsed))+' s left':'Ready'
+ if(A&&B&&!active){
+ const a=stats(A),b=stats(B)
+ el('insight').textContent=diff('Average CPU',a[0],b[0])+' '+diff('Average RAM',a[2],b[2])+' '+(A.Duration!=B.Duration?'Run lengths differ. ':'') +([A,B].some(r=>r.Samples.length<r.Duration||r.Samples.some((p,i)=>p.Seconds-(r.Samples[i-1]?.Seconds||0)>1.5||p.CPU==null||p.RAM==null))?'Coverage is incomplete. Compare with care. ':'')+'These readings can’t establish a cause.'
+ }else el('insight').textContent=active?'Mark a stutter as it happens. The amber line shows when you clicked.':'Record A as your baseline, then repeat the activity in B. Mark a stutter when you feel it.'
+}
+let seq=0,notice="",until=0
+async function request(op='state'){
+ const id=++seq
+ try{
+ const r=await fetch('?op='+op+'&seconds='+el('duration').value,op=='state'?{signal:AbortSignal.timeout(4000)}:{method:'POST',headers:{'X-FrameWitness':'1'},signal:AbortSignal.timeout(4000)})
+ if(r.status==409){notice=op=="mark"?"Recording ended · marker missed":"Recording already in progress";until=Date.now()+4000;return request()}if(!r.ok)throw Error()
+ const s=await r.json();if(id===seq){paint(s);if(Date.now()<until)el("status").textContent=notice}
+ }catch{
+ if(id!==seq)return
+ el('live').textContent='OFFLINE · STALE DATA';el('status').textContent='Check the collector'
+ for(const i of ['A','B','mark','cancel'])el(i).disabled=true
+ el('export').hidden=true
+ }
+}
+for(const id of ['A','B','mark','cancel'])el(id).onclick=()=>request(id)
+async function poll(){await request();setTimeout(poll,600)}
+poll()
+</script></html>
